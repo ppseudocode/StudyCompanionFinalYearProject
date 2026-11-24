@@ -1,5 +1,6 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
+import Pomodoro from "./Pomodoro";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -7,6 +8,7 @@ export default function App() {
   const [messages, setMessages] = useState<Msg[]>([]); // the whole conversation
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState("");
 
   async function send() {
     const updated: Msg[] = [...messages, { role: "user", content: input }];
@@ -32,6 +34,12 @@ export default function App() {
   return (
     <div style={{ maxWidth: 700, margin: "40px auto", fontFamily: "sans-serif", textAlign: "left" }}>
       <h1>Study Companion</h1>
+      <Pomodoro onFocusEnd={() => setNotice("🎉 Focus session done! Enjoy your 5-minute break.")} />
+      {notice && (
+        <div style={{ background: "#e6f7ec", padding: 10, borderRadius: 8, marginBottom: 12 }}>
+         {notice} <button onClick={() => setNotice("")} style={{ marginLeft: 8 }}>OK</button>
+        </div>
+      )}
       {messages.map((m, i) => (
         <div key={i} style={{ margin: "12px 0", padding: 10, borderRadius: 8,
              background: m.role === "user" ? "#e8f0fe" : "#f4f4f4" }}>
