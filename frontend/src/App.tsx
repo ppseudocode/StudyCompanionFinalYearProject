@@ -1,6 +1,9 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import Pomodoro from "./Pomodoro";
+import Flashcards from "./Flashcards";
+import { startSession, logEvent } from "./log";
+
 
 type Msg = { role: "user" | "assistant"; content: string };
 type View = "start" | "study" | "flashcards" | "summary";
@@ -12,6 +15,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
+  const [participantId, setParticipantId] = useState("");
 
   // Pasted notes go in front of the chat as context
   function withNotes(msgs: Msg[]): Msg[] {
@@ -24,6 +28,7 @@ export default function App() {
   }
 
   async function send(text: string) {
+    logEvent("message_sent", String(text.length));
     const updated: Msg[] = [...messages, { role: "user", content: text }];
     setMessages(updated);
     setInput("");
@@ -51,19 +56,19 @@ export default function App() {
         <textarea rows={10} style={{ width: "100%" }} value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Paste your study material here... (optional)" />
-        <button onClick={() => setView("study")}>Start Learning Session</button>
+        <input value={participantId} onChange={(e) => setParticipantId(e.target.value)}
+          placeholder="Participant ID" />
+        <button disabled={!participantId.trim()}
+          onClick={() => { startSession(participantId.trim()); logEvent("session_start"); setView("study"); }}>
+          Start Learning Session
+        </button>
       </div>
     );
   }
 
-  if (view === "flashcards") {
-    return (
-      <div style={{ maxWidth: 700, margin: "40px auto", fontFamily: "sans-serif" }}>
-        <p>Flashcards coming next.</p>
-        <button onClick={() => setView("study")}>Back to study</button>
-      </div>
-    );
-  }
+if (view === "flashcards") {
+  return <Flashcards messages={withNotes(messages)} onBack={() => setView("study")} />;
+}
 
   if (view === "summary") {
     return (
@@ -90,8 +95,8 @@ export default function App() {
           </div>
         ))}
         <div style={{ margin: "8px 0" }}>
-          <button onClick={() => send("Explain that more simply")} disabled={loading}>Explain simply</button>
-          <button onClick={() => send("Quiz me on what we've covered")} disabled={loading} style={{ marginLeft: 8 }}>Quiz me</button>
+          <button onClick={() => { logEvent("quick_action", "explain_simply"); send("Explain that more simply"); }} disabled={loading}>Explain simply</button>
+          <button onClick={() => { logEvent("quick_action", "quiz_me"); send("Quiz me on what we've covered"); }} disabled={loading} style={{ marginLeft: 8 }}>Quiz me</button>
         </div>
         <textarea rows={3} style={{ width: "100%" }} value={input}
           onChange={(e) => setInput(e.target.value)} placeholder="Ask me anything..." />
@@ -106,8 +111,8 @@ export default function App() {
             {notice} <button onClick={() => setNotice("")}>OK</button>
           </div>
         )}
-        <button onClick={() => setView("flashcards")} style={{ display: "block", marginBottom: 8 }}>Smart Flashcards</button>
-        <button onClick={() => setView("summary")} style={{ display: "block" }}>End Session</button>
+        <button onClick={() => { logEvent("flashcards_opened"); setView("flashcards"); }} style={{ display: "block", marginBottom: 8 }}>Smart Flashcards</button>
+        <button onClick={() => { logEvent("session_end"); setView("summary"); }} style={{ display: "block" }}>End Session</button>
       </div>
     </div>
   );

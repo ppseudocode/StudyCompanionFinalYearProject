@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { logEvent } from "./log";
 
 const FOCUS = 25 * 60;  // 25 minutes, in seconds
 const BREAK = 5 * 60;   // 5 minutes
@@ -22,6 +23,7 @@ export default function Pomodoro({ onFocusEnd }: Props) {
   useEffect(() => {
     if (secondsLeft > 0) return;
     if (mode === "focus") {
+      logEvent("focus_complete");
       setCompleted((c) => c + 1);
       onFocusEnd?.();          // tell App a session finished
       setMode("break");
@@ -34,6 +36,7 @@ export default function Pomodoro({ onFocusEnd }: Props) {
   }, [secondsLeft, mode, onFocusEnd]);
 
   function reset() {
+    logEvent("timer_reset");
     setRunning(false);
     setMode("focus");
     setSecondsLeft(FOCUS);
@@ -47,7 +50,7 @@ export default function Pomodoro({ onFocusEnd }: Props) {
          background: mode === "focus" ? "#fff4e5" : "#e6f7ec" }}>
       <strong>{mode === "focus" ? "Focus time" : "Break time"}</strong>
       <div style={{ fontSize: 40, fontWeight: "bold" }}>{mm}:{ss}</div>
-      <button onClick={() => setRunning(!running)}>{running ? "Pause" : "Start"}</button>
+      <button onClick={() => { logEvent(running ? "timer_pause" : "timer_start"); setRunning(!running); }}>{running ? "Pause" : "Start"}</button>
       <button onClick={reset} style={{ marginLeft: 8 }}>Reset</button>
       <span style={{ marginLeft: 12 }}>Sessions completed: {completed}</span>
     </div>
