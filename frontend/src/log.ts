@@ -1,3 +1,5 @@
+import { API } from "./api";
+
 let participant = "";
 let session = "";
 
@@ -7,7 +9,7 @@ export function startSession(p: string) {
 }
 
 export function logEvent(event: string, detail = "") {
-  fetch("http://127.0.0.1:8000/log", {
+  fetch(`${API}/log`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ participant, session, event, detail }),
