@@ -7,10 +7,10 @@ from fastapi.responses import PlainTextResponse
 import anthropic
 import json
 import sqlite3, datetime
-import speech   # the robot's voice (speech.py)
 
 
 load_dotenv()                 # reads your key from .env
+import speech   # the robot's voice (speech.py)
 client = anthropic.Anthropic() # connects to Claude using that key
 app = FastAPI()
 speech.warm_up()  # load the voice in the background so the first reply isn't slow
