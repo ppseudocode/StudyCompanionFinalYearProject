@@ -7,11 +7,13 @@ from fastapi.responses import PlainTextResponse
 import anthropic
 import json
 import sqlite3, datetime
+import speech   # the robot's voice (speech.py)
 
 
 load_dotenv()                 # reads your key from .env
 client = anthropic.Anthropic() # connects to Claude using that key
 app = FastAPI()
+speech.warm_up()  # load the voice in the background so the first reply isn't slow
 
 class Message(BaseModel):
     role: str       # "user" or "assistant"
@@ -92,3 +94,24 @@ def export():
     con.close()
     lines = ["timestamp,participant,session,event,detail"] + [",".join(f'"{v}"' for v in r) for r in rows]
     return PlainTextResponse("\n".join(lines), media_type="text/csv")
+
+
+# ---------- Robot speech ----------
+class SpeakRequest(BaseModel):
+    text: str
+
+@app.post("/speak")
+def speak(r: SpeakRequest):
+    """Say a piece of text out loud on the robot's speaker (cuts off anything already playing)."""
+    speech.speak(r.text)
+    return {"ok": True}
+
+@app.post("/speak/stop")
+def stop_speaking():
+    speech.stop()
+    return {"ok": True}
+
+@app.get("/status")
+def status():
+    """Lets the app (and later the face page) know whether the robot is talking."""
+    return {"speaking": speech.is_speaking()}

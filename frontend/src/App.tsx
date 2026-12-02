@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API, type Msg } from "./api";
+import { API, speak, stopSpeaking, type Msg } from "./api";
 import { startSession, logEvent } from "./log";
 import { StartPage } from "./pages/StartPage";
 import { SessionPage } from "./pages/SessionPage";
@@ -51,6 +51,7 @@ export default function App() {
       if (!res.ok) throw new Error(`Server error ${res.status}`);
       const data = await res.json();
       setMessages([...updated, { role: "assistant", content: data.answer }]);
+      if (robotEnabled) speak(data.answer);   // robot reads the reply aloud (not in the app-only condition)
     } catch {
       setMessages([...updated, { role: "assistant", content: "Sorry, something went wrong. Please try again." }]);
     } finally {
@@ -118,7 +119,7 @@ export default function App() {
           celebrated={celebrated}
           onCelebrate={() => setCelebrated(true)}
           onOpenFlashcards={() => { logEvent("flashcards_opened"); setView("flashcards"); }}
-          onEndSession={() => { logEvent("session_end"); setView("summary"); }}
+          onEndSession={() => { stopSpeaking(); logEvent("session_end"); setView("summary"); }}
         />
       </div>
       {view === "flashcards" && (
