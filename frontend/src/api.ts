@@ -15,6 +15,28 @@ export function stopSpeaking() {
   fetch(`${API}/speak/stop`, { method: "POST" }).catch(() => {});
 }
 
+// Is the robot talking right now? Asks GET /status once.
+// Throws if the robot can't be reached (each check gives up after 2 s, so it never hangs).
+export async function isSpeaking(): Promise<boolean> {
+  const res = await fetch(`${API}/status`, { cache: "no-store", signal: AbortSignal.timeout(2000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data.speaking === true;
+}
+
+// Wait until the robot has finished talking: check every `everyMs`, give up after `maxMs`.
+// Returns how many seconds it waited (0 if it wasn't talking). Throws if /status fails.
+export async function waitUntilNotSpeaking(maxMs = 60_000, everyMs = 500): Promise<number> {
+  const start = Date.now();
+  let waited = false;
+  while (await isSpeaking()) {
+    if (Date.now() - start >= maxMs) break;            // waited long enough: stop waiting
+    waited = true;
+    await new Promise((resolve) => setTimeout(resolve, everyMs));
+  }
+  return waited ? (Date.now() - start) / 1000 : 0;
+}
+
 // ---------- Robot face and movement ----------
 // All of these fail quietly (a console warning only), so the app keeps working
 // even if the robot is switched off or unreachable.

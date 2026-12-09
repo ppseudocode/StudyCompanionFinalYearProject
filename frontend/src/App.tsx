@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
-  API, speak, stopSpeaking, setExpression, gesture,
+  API, speak, stopSpeaking, waitUntilNotSpeaking, setExpression, gesture,
   setRobotEnabled as tellRobotEnabled, type Gesture, type Msg,
 } from "./api";
 import { startSession, logEvent } from "./log";
@@ -29,6 +29,10 @@ export default function App() {
   const [deckCompleted, setDeckCompleted] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
 
+  // True between "Start session" and "End session". The break line checks it after
+  // waiting, so it isn't spoken if the student has ended the session in the meantime.
+  const sessionLive = useRef(false);
+
   // Pasted notes go in front of the chat as context
   function withNotes(msgs: Msg[]): Msg[] {
     if (!notes) return msgs;
@@ -50,6 +54,24 @@ export default function App() {
     gesture(name).then((result) => logEvent("robot_gesture", result === "started" ? name : `${name}:${result}`));
   }
 
+  // The focus-end break line must not cut off a tutor reply that's still being read out
+  // (POST /speak always stops the current speech). So wait until the robot is quiet first.
+  async function speakBreakLineWhenQuiet() {
+    let waited: number;
+    try {
+      waited = await waitUntilNotSpeaking(60_000, 500);   // check every 0.5 s, at most 60 s
+    } catch (e) {
+      console.warn("Couldn't check whether the robot is speaking; skipping the break line.", e);
+      return;
+    }
+    if (!sessionLive.current) return;   // session ended while we were waiting
+    if (waited > 0) {
+      logEvent("break_speech_delayed", waited.toFixed(1));   // seconds waited, for the report
+      setExpression("happy", 4);        // happy again, now that the line is finally said
+    }
+    speak("Nice focus session, time for a short break.");
+  }
+
   function robotReact(event: RobotEvent) {
     if (!robotEnabled) return;
     switch (event) {
@@ -69,9 +91,9 @@ export default function App() {
         setExpression("happy", 2);
         break;
       case "focus_end":
-        setExpression("happy", 4);
+        setExpression("happy", 4);    // face and nod straight away, as the banner appears
         robotGesture("nod");
-        speak("Nice focus session, time for a short break.");
+        void speakBreakLineWhenQuiet();   // the spoken line waits for any reply to finish
         break;
       case "all_goals":
         setExpression("happy", 5);
@@ -129,6 +151,7 @@ export default function App() {
           startSession(participantId.trim().toUpperCase());
           logEvent("session_start", robotEnabled ? "robot_on" : "robot_off");
           tellRobotEnabled(robotEnabled);   // make sure the robot matches the switch (e.g. after a backend restart)
+          sessionLive.current = true;
           robotReact("session_start");
           setStartedAt(Date.now());
           setView("study");
@@ -170,7 +193,7 @@ export default function App() {
           celebrated={celebrated}
           onCelebrate={() => { setCelebrated(true); robotReact("all_goals"); }}
           onOpenFlashcards={() => { logEvent("flashcards_opened"); setView("flashcards"); }}
-          onEndSession={() => { stopSpeaking(); logEvent("session_end"); setView("summary"); }}
+          onEndSession={() => { sessionLive.current = false; stopSpeaking(); logEvent("session_end"); setView("summary"); }}
         />
       </div>
       {view === "flashcards" && (
