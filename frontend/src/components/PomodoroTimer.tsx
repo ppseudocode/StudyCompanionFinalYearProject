@@ -2,11 +2,22 @@ import { useState, useEffect } from "react";
 import { Play, Pause, RotateCcw, Brain, Coffee } from "lucide-react";
 import { Button } from "./ui/button";
 import { Progress } from "./ui/progress";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 import { motion } from "motion/react";
 import { logEvent } from "../log";
 
-const FOCUS = 25 * 60;  // 25 minutes, in seconds
-const BREAK = 5 * 60;   // 5 minutes
+// Allowed lengths in minutes; the student can change them while the timer isn't running
+const FOCUS_RANGE = { min: 1, max: 60, default: 25 };
+const BREAK_RANGE = { min: 1, max: 15, default: 5 };
+
+// Turn typed text into a whole number of minutes inside the range,
+// or null if it isn't a number at all (then the old value is kept)
+function toMinutes(text: string, range: { min: number; max: number }): number | null {
+  const n = Math.round(Number(text));
+  if (text.trim() === "" || !Number.isFinite(n)) return null;
+  return Math.min(range.max, Math.max(range.min, n));
+}
 
 interface PomodoroTimerProps {
   onStart?: () => void;     // first time the timer is started (for the goals card)
@@ -14,8 +25,16 @@ interface PomodoroTimerProps {
 }
 
 export function PomodoroTimer({ onStart, onFocusEnd }: PomodoroTimerProps) {
+  // Lengths in use (minutes), and the text currently typed in each box
+  const [focusMin, setFocusMin] = useState(FOCUS_RANGE.default);
+  const [breakMin, setBreakMin] = useState(BREAK_RANGE.default);
+  const [focusText, setFocusText] = useState(String(FOCUS_RANGE.default));
+  const [breakText, setBreakText] = useState(String(BREAK_RANGE.default));
+  const FOCUS = focusMin * 60;  // in seconds
+  const BREAK = breakMin * 60;
+
   const [mode, setMode] = useState<"focus" | "break">("focus");
-  const [timeLeft, setTimeLeft] = useState(FOCUS);
+  const [timeLeft, setTimeLeft] = useState(FOCUS_RANGE.default * 60);
   const [isRunning, setIsRunning] = useState(false);
   const [completed, setCompleted] = useState(0);
 
@@ -41,7 +60,7 @@ export function PomodoroTimer({ onStart, onFocusEnd }: PomodoroTimerProps) {
       setTimeLeft(FOCUS);
       setIsRunning(false);       // wait for the student to start the next one
     }
-  }, [timeLeft, mode, onFocusEnd]);
+  }, [timeLeft, mode, onFocusEnd, FOCUS, BREAK]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const toggleTimer = () => {
@@ -63,6 +82,24 @@ export function PomodoroTimer({ onStart, onFocusEnd }: PomodoroTimerProps) {
     setMode(newMode);
     setTimeLeft(newMode === "focus" ? FOCUS : BREAK);
     setIsRunning(false);
+  };
+
+  // Called when the student leaves a box or presses Enter
+  const applySettings = () => {
+    if (isRunning) {           // can't change lengths mid-period: put the boxes back
+      setFocusText(String(focusMin));
+      setBreakText(String(breakMin));
+      return;
+    }
+    const f = toMinutes(focusText, FOCUS_RANGE) ?? focusMin;   // not a number: keep the old value
+    const b = toMinutes(breakText, BREAK_RANGE) ?? breakMin;
+    setFocusText(String(f));   // show the value actually used (e.g. 90 becomes 60)
+    setBreakText(String(b));
+    if (f === focusMin && b === breakMin) return;   // nothing changed
+    setFocusMin(f);
+    setBreakMin(b);
+    setTimeLeft((mode === "focus" ? f : b) * 60);   // start the current period again at its new length
+    logEvent("pomodoro_settings", `focus=${f},break=${b}`);
   };
 
   const minutes = Math.floor(timeLeft / 60);
@@ -160,6 +197,37 @@ export function PomodoroTimer({ onStart, onFocusEnd }: PomodoroTimerProps) {
         <Button onClick={resetTimer} variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm">
           <RotateCcw className="w-5 h-5" />
         </Button>
+      </div>
+
+      {/* Length settings: only editable while the timer isn't running */}
+      <div className="mt-5 pt-4 border-t border-slate-100 relative z-10">
+        <div className="flex gap-3">
+          {([
+            { id: "focus-min", label: "Focus (min)", text: focusText, setText: setFocusText, range: FOCUS_RANGE },
+            { id: "break-min", label: "Break (min)", text: breakText, setText: setBreakText, range: BREAK_RANGE },
+          ] as const).map((s) => (
+            <div key={s.id} className="flex-1 space-y-1.5">
+              <Label htmlFor={s.id} className="text-xs font-medium text-slate-500">{s.label}</Label>
+              <Input
+                id={s.id}
+                type="number"
+                inputMode="numeric"
+                min={s.range.min}
+                max={s.range.max}
+                step={1}
+                value={s.text}
+                disabled={isRunning}
+                onChange={(e) => s.setText(e.target.value)}
+                onBlur={applySettings}
+                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                className="h-9 rounded-xl border-slate-200 bg-white text-center font-semibold text-slate-700 shadow-sm focus-visible:ring-indigo-500"
+              />
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] text-slate-400 mt-2">
+          {isRunning ? "Pause the timer to change the lengths." : `Focus ${FOCUS_RANGE.min}–${FOCUS_RANGE.max} min, break ${BREAK_RANGE.min}–${BREAK_RANGE.max} min.`}
+        </p>
       </div>
     </div>
   );
