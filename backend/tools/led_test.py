@@ -26,7 +26,7 @@ HOLD = 2           # seconds to keep each pattern lit
 # SPI port 0, device 0 = /dev/spidev0.0 (CS on CE0, pin 24).
 # gpio=noop(): the MAX7219 doesn't need any extra GPIO pins, and this stops luma
 # trying to load RPi.GPIO, which doesn't work on the Pi 5.
-serial = spi(port=0, device=0, gpio=noop())
+serial = spi(port=0, device=0, gpio=noop(), bus_speed_hz=500000)
 
 # Treat the 4 chained modules as one display, 32 pixels wide x 8 high.
 # Module 1 = columns 0-7 = the chip nearest the Pi, module 2 = columns 8-15, and so on.
