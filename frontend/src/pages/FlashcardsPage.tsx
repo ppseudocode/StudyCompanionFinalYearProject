@@ -12,10 +12,11 @@ type Card = { question: string; answer: string };
 interface FlashcardsPageProps {
   messages: Msg[];
   onDeckComplete: () => void;
+  onGotIt?: () => void;   // student pressed "Got It" (robot reacts)
   onBack: () => void;
 }
 
-export function FlashcardsPage({ messages, onDeckComplete, onBack }: FlashcardsPageProps) {
+export function FlashcardsPage({ messages, onDeckComplete, onGotIt, onBack }: FlashcardsPageProps) {
   const [cards, setCards] = useState<Card[]>([]);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -56,6 +57,7 @@ export function FlashcardsPage({ messages, onDeckComplete, onBack }: FlashcardsP
 
   function answer(knewIt: boolean) {
     logEvent(knewIt ? "card_got_it" : "card_needs_review");
+    if (knewIt) onGotIt?.();
     if (index + 1 >= cards.length) {
       const finalGotIt = knewIt ? gotIt + 1 : gotIt;  // state hasn't updated yet
       logEvent("deck_complete", `${finalGotIt}/${cards.length}`);

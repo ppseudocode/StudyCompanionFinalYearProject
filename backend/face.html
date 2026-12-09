@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Face</title>
+<!--
+  The robot's face, served by the backend at GET /face and shown full screen
+  (800x480, landscape) on the robot's display.
+  It polls /status every 300 ms and shows the expression it's given:
+  idle, thinking, talking, happy, focus, sleep.
+  While the robot is speaking, the mouth animates automatically (except when asleep).
+-->
+<style>
+  :root {
+    --bg: #0e1222;
+    --face: #e6f0ff;
+    --cheek: #ff8fb1;
+    --accent: #8fb8ff;
+  }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); cursor: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  svg { display: block; width: 100vw; height: 100vh; }
+
+  #face { transition: opacity .6s ease; }
+  .part, .eye, .mouth, .extra { transition: opacity .25s ease, transform .3s ease; }
+  .eye, .mouth, .eyes-open > g { transform-box: fill-box; transform-origin: center; }
+
+  /* Hide everything optional by default; each expression switches on what it needs */
+  .eyes-happy, .eyes-closed, .mouth, .cheeks, .dots, .zzz { opacity: 0; }
+
+  /* ---- idle (default) ---- */
+  body[data-expr="idle"] .mouth-smile { opacity: 1; }
+  .eyes-open .eye { animation: blink 5s infinite; }
+  @keyframes blink {
+    0%, 94%, 100% { transform: scaleY(1); }
+    96%           { transform: scaleY(.08); }
+  }
+
+  /* ---- thinking: eyes look up to the side, little mouth, thought dots ---- */
+  body[data-expr="thinking"] .eyes-open > g { transform: translate(22px, -22px) scaleY(.85); }
+  body[data-expr="thinking"] .mouth-small { opacity: 1; }
+  body[data-expr="thinking"] .dots { opacity: 1; }
+  .dots circle { animation: dot 1.2s infinite ease-in-out; }
+  .dots circle:nth-child(2) { animation-delay: .2s; }
+  .dots circle:nth-child(3) { animation-delay: .4s; }
+  @keyframes dot { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+
+  /* ---- talking: set explicitly, or automatically while speaking ---- */
+  body[data-expr="talking"] .mouth,
+  body.speaking:not([data-expr="sleep"]) .mouth { opacity: 0; }
+  body[data-expr="talking"] .mouth-talk,
+  body.speaking:not([data-expr="sleep"]) .mouth-talk { opacity: 1; }
+  .mouth-talk ellipse { transform-box: fill-box; transform-origin: center; animation: talk .32s infinite alternate ease-in-out; }
+  @keyframes talk { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+
+  /* ---- happy: ^ ^ eyes, big smile, rosy cheeks ---- */
+  body[data-expr="happy"] .eyes-open { opacity: 0; }
+  body[data-expr="happy"] .eyes-happy,
+  body[data-expr="happy"] .cheeks,
+  body[data-expr="happy"] .mouth-big { opacity: 1; }
+
+  /* ---- focus: narrowed eyes, straight mouth ---- */
+  body[data-expr="focus"] .eyes-open > g { transform: scaleY(.5); }
+  body[data-expr="focus"] .mouth-flat { opacity: 1; }
+
+  /* ---- sleep: dimmed, eyes closed, floating Zzz ---- */
+  body[data-expr="sleep"] #face { opacity: .35; }
+  body[data-expr="sleep"] .eyes-open { opacity: 0; }
+  body[data-expr="sleep"] .eyes-closed,
+  body[data-expr="sleep"] .mouth-small-center,
+  body[data-expr="sleep"] .zzz { opacity: 1; }
+  .zzz text { animation: float 3s infinite ease-in-out; }
+  .zzz text:nth-child(2) { animation-delay: 1s; }
+  .zzz text:nth-child(3) { animation-delay: 2s; }
+  @keyframes float {
+    0%   { opacity: 0; transform: translate(0, 10px); }
+    30%  { opacity: 1; }
+    100% { opacity: 0; transform: translate(18px, -30px); }
+  }
+
+  /* Small marker when the backend can't be reached */
+  .offline-dot { opacity: 0; transition: opacity .3s; }
+  body.offline .offline-dot { opacity: 1; }
+</style>
+</head>
+<body data-expr="idle">
+<svg viewBox="0 0 800 480" preserveAspectRatio="xMidYMid meet" aria-label="Robot face">
+  <g id="face" fill="var(--face)" stroke="var(--face)" stroke-linecap="round" stroke-linejoin="round">
+
+    <!-- Eyes: open (idle, thinking, focus, talking) -->
+    <g class="part eyes-open" stroke="none">
+      <g><rect class="eye" x="245" y="140" width="76" height="116" rx="38"/></g>
+      <g><rect class="eye" x="479" y="140" width="76" height="116" rx="38"/></g>
+    </g>
+
+    <!-- Eyes: happy ^ ^ -->
+    <g class="part eyes-happy" fill="none" stroke-width="16">
+      <path d="M240 215 Q283 160 326 215"/>
+      <path d="M474 215 Q517 160 560 215"/>
+    </g>
+
+    <!-- Eyes: closed (sleep) -->
+    <g class="part eyes-closed" fill="none" stroke-width="12">
+      <path d="M245 205 Q283 230 321 205"/>
+      <path d="M479 205 Q517 230 555 205"/>
+    </g>
+
+    <!-- Cheeks (happy) -->
+    <g class="part cheeks" fill="var(--cheek)" stroke="none" opacity=".55">
+      <ellipse cx="220" cy="275" rx="34" ry="18"/>
+      <ellipse cx="580" cy="275" rx="34" ry="18"/>
+    </g>
+
+    <!-- Mouths -->
+    <path class="mouth mouth-smile" fill="none" stroke-width="14" d="M345 330 Q400 368 455 330"/>
+    <path class="mouth mouth-big" stroke="none" d="M325 318 Q400 410 475 318 Z"/>
+    <path class="mouth mouth-flat" fill="none" stroke-width="14" d="M365 345 L435 345"/>
+    <path class="mouth mouth-small" fill="none" stroke-width="12" d="M405 350 Q428 340 450 350"/>
+    <path class="mouth mouth-small-center" fill="none" stroke-width="10" d="M385 345 Q400 352 415 345"/>
+    <g class="mouth mouth-talk" stroke="none"><ellipse cx="400" cy="342" rx="42" ry="26"/></g>
+
+    <!-- Thought dots (thinking) -->
+    <g class="extra dots" stroke="none" fill="var(--accent)">
+      <circle cx="610" cy="120" r="9"/>
+      <circle cx="640" cy="95" r="12"/>
+      <circle cx="676" cy="66" r="15"/>
+    </g>
+
+    <!-- Zzz (sleep) -->
+    <g class="extra zzz" stroke="none" fill="var(--accent)" font-family="system-ui, sans-serif" font-weight="700">
+      <text x="590" y="150" font-size="34">z</text>
+      <text x="620" y="115" font-size="42">z</text>
+      <text x="655" y="75" font-size="50">Z</text>
+    </g>
+  </g>
+
+  <!-- Shows if /status can't be reached -->
+  <circle class="offline-dot" cx="780" cy="20" r="6" fill="#ff6b6b"/>
+</svg>
+
+<script>
+  // Ask the backend what to show, every 300 ms
+  async function poll() {
+    try {
+      const res = await fetch("/status", { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      const s = await res.json();
+      document.body.dataset.expr = s.expression || "idle";
+      document.body.classList.toggle("speaking", !!s.speaking);
+      document.body.classList.remove("offline");
+    } catch {
+      document.body.classList.add("offline");   // keep the last face, show a small red dot
+    } finally {
+      setTimeout(poll, 300);
+    }
+  }
+  poll();
+</script>
+</body>
+</html>

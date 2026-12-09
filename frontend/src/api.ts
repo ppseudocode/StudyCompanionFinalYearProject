@@ -15,4 +15,42 @@ export function stopSpeaking() {
   fetch(`${API}/speak/stop`, { method: "POST" }).catch(() => {});
 }
 
+// ---------- Robot face and movement ----------
+// All of these fail quietly (a console warning only), so the app keeps working
+// even if the robot is switched off or unreachable.
+export type Expression = "idle" | "thinking" | "talking" | "happy" | "focus" | "sleep";
+export type Gesture = "wave" | "nod" | "look_around" | "celebrate" | "rest";
+
+async function robotPost(path: string, body: unknown): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(`${API}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    console.warn(`Robot request ${path} failed:`, e);
+    return null;
+  }
+}
+
+// Show an expression on the robot's face; with `seconds`, it goes back to idle afterwards
+export function setExpression(name: Expression, seconds?: number) {
+  void robotPost("/face/expression", { name, seconds });
+}
+
+// Start a gesture. Resolves to "started", "busy" (another gesture was running),
+// "disabled" (robot switched off) or "unreachable".
+export async function gesture(name: Gesture): Promise<string> {
+  const data = await robotPost("/robot/gesture", { name });
+  return typeof data?.result === "string" ? data.result : "unreachable";
+}
+
+// Off = the "app only" condition: servos rest, the face sleeps, gestures are ignored
+export function setRobotEnabled(enabled: boolean) {
+  void robotPost("/robot/enabled", { enabled });
+}
+
 export type Msg = { role: "user" | "assistant"; content: string };

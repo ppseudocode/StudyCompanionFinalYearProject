@@ -2,18 +2,22 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, FileResponse
+from typing import Literal, Optional
+from pathlib import Path
 
 import anthropic
 import json
-import sqlite3, datetime
+import sqlite3, datetime, time
 
 
 load_dotenv()                 # reads your key from .env
 import speech   # the robot's voice (speech.py)
+import robot    # the robot's servos (robot.py)
 client = anthropic.Anthropic() # connects to Claude using that key
 app = FastAPI()
 speech.warm_up()  # load the voice in the background so the first reply isn't slow
+robot.start()     # connect to the servo board and move everything to rest
 
 class Message(BaseModel):
     role: str       # "user" or "assistant"
@@ -113,5 +117,62 @@ def stop_speaking():
 
 @app.get("/status")
 def status():
-    """Lets the app (and later the face page) know whether the robot is talking."""
-    return {"speaking": speech.is_speaking()}
+    """Polled by the face page (and the app): is the robot talking, moving, enabled, and its face."""
+    return {
+        "speaking": speech.is_speaking(),
+        "expression": current_expression(),
+        "gesture_busy": robot.is_busy(),
+        "robot_enabled": robot.is_enabled(),
+    }
+
+
+# ---------- Robot face ----------
+Expression = Literal["idle", "thinking", "talking", "happy", "focus", "sleep"]
+_face = {"name": "idle", "until": None}   # until = time to go back to idle, or None
+
+def current_expression() -> str:
+    if not robot.is_enabled():
+        return "sleep"
+    if _face["until"] is not None and time.time() >= _face["until"]:
+        _face.update(name="idle", until=None)
+    return _face["name"]
+
+@app.get("/face")
+def face():
+    """The robot's face, shown full screen on its display."""
+    return FileResponse(Path(__file__).parent / "face.html")
+
+class ExpressionRequest(BaseModel):
+    name: Expression
+    seconds: Optional[float] = None   # go back to idle after this long (None = stay)
+
+@app.post("/face/expression")
+def set_expression(r: ExpressionRequest):
+    if not robot.is_enabled():
+        return {"ok": False, "reason": "robot disabled"}
+    _face.update(name=r.name, until=time.time() + r.seconds if r.seconds else None)
+    return {"ok": True}
+
+
+# ---------- Robot movement ----------
+class GestureRequest(BaseModel):
+    name: Literal["wave", "nod", "look_around", "celebrate", "rest"]
+
+@app.post("/robot/gesture")
+def gesture(r: GestureRequest):
+    """Start a gesture. result is 'started', 'busy' (another gesture is running) or 'disabled'."""
+    result = robot.gesture(r.name)
+    return {"ok": result == "started", "result": result}
+
+class EnabledRequest(BaseModel):
+    enabled: bool
+
+@app.post("/robot/enabled")
+def set_robot_enabled(r: EnabledRequest):
+    """Off = 'app only' study condition: servos rest, face sleeps, gestures are ignored."""
+    robot.set_enabled(r.enabled)
+    if not r.enabled:
+        _face.update(name="sleep", until=None)
+    elif _face["name"] == "sleep":
+        _face.update(name="idle", until=None)   # wake up (don't override a face set just before)
+    return {"ok": True, "robot_enabled": robot.is_enabled()}
