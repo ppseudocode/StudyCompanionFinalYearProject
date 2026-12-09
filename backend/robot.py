@@ -46,11 +46,15 @@ HEAD_DOWN = +1
 ARM_RAISE_DEG = 90   # how far an arm goes up from rest (right 40 -> 130, left 150 -> 60)
 WAVE_DOWN_DEG = 20   # wave swings from the raised position down this far...
 WAVE_UP_DEG = 10     # ...and up this far past it (right arm: 110 <-> 140)
-TURN_DEG = 25        # how far the head turns left/right (120 -> 145 / 95)
-NOD_DEG = 12         # how far the head tilts down for a nod (75 -> 87)
+TURN_DEG = 50        # how far the head turns left/right (120 -> 170 / 70)
+NOD_DOWN_DEG = 13    # nod: head tilts down this far (75 -> 88)...
+NOD_UP_DEG = 30      # ...then up this far (75 -> 45)
+CELEBRATE_LOOK_UP_DEG = 20   # celebrate: head looks up while the arms are up (75 -> 55)
+CELEBRATE_SHAKE_DEG = 30     # celebrate: quick happy head shake (120 -> 150 / 90)
 
 STEP_DEG = 3         # smooth moves: this many degrees...
-STEP_DELAY = 0.015   # ...every this many seconds
+STEP_DELAY = 0.015   # ...every this many seconds (3 deg / 15 ms = 200 deg/s)
+HEAD_STEP_DEG = 2    # head-only moves are a bit slower (2 deg / 15 ms = ~133 deg/s) so they're easy to follow
 # ======================================================
 
 _kit = None                      # the ServoKit, or None if no hardware
@@ -93,8 +97,8 @@ def _rest_from_unknown():
         _write(name, clamp(name, angle))
 
 
-def move(targets: dict):
-    """Move one or more servos together, in small steps. Angles are clamped to LIMITS."""
+def move(targets: dict, step_deg: float = STEP_DEG):
+    """Move one or more servos together, step_deg at a time. Angles are clamped to LIMITS."""
     targets = {n: clamp(n, a) for n, a in targets.items()}
     for n in targets:
         _current.setdefault(n, targets[n])     # unknown start: no smoothing for that servo
@@ -106,7 +110,7 @@ def move(targets: dict):
             now = _current[n]
             if now != goal:
                 done = False
-                step = min(STEP_DEG, abs(goal - now))
+                step = min(step_deg, abs(goal - now))
                 _write(n, now + step if goal > now else now - step)
         if done:
             return
@@ -133,29 +137,41 @@ def wave():
 
 
 def nod():
-    down = REST["head_tilt"] + HEAD_DOWN * NOD_DEG
+    down = REST["head_tilt"] + HEAD_DOWN * NOD_DOWN_DEG   # 88
+    up = REST["head_tilt"] - HEAD_DOWN * NOD_UP_DEG       # 45
     for _ in range(2):
-        move({"head_tilt": down})
-        pause(0.1)
-        move({"head_tilt": REST["head_tilt"]})
-        pause(0.1)
+        move({"head_tilt": down}, HEAD_STEP_DEG)
+        pause(0.15)
+        move({"head_tilt": up}, HEAD_STEP_DEG)
+        pause(0.15)
+    move({"head_tilt": REST["head_tilt"]}, HEAD_STEP_DEG)   # back to level
 
 
 def look_around():
-    move({"head_turn": REST["head_turn"] - HEAD_RIGHT * TURN_DEG})   # robot's left first
-    pause(0.4)
-    move({"head_turn": REST["head_turn"] + HEAD_RIGHT * TURN_DEG})   # then its right
-    pause(0.4)
-    move({"head_turn": REST["head_turn"]})
+    left = REST["head_turn"] - HEAD_RIGHT * TURN_DEG     # 170 (robot's left)
+    right = REST["head_turn"] + HEAD_RIGHT * TURN_DEG    # 70 (robot's right)
+    move({"head_turn": left}, HEAD_STEP_DEG)
+    pause(0.5)
+    move({"head_turn": right}, HEAD_STEP_DEG)
+    pause(0.5)
+    move({"head_turn": REST["head_turn"]}, HEAD_STEP_DEG)
 
 
 def celebrate():
+    # 1. Both arms up while the head looks up
     move({
         "left_arm": REST["left_arm"] + LEFT_ARM_UP * ARM_RAISE_DEG,
         "right_arm": REST["right_arm"] + RIGHT_ARM_UP * ARM_RAISE_DEG,
+        "head_tilt": REST["head_tilt"] - HEAD_DOWN * CELEBRATE_LOOK_UP_DEG,
     })
-    pause(1.0)
-    move({"left_arm": REST["left_arm"], "right_arm": REST["right_arm"]})
+    # 2. Happy head shake, left-right twice, with the arms still up
+    for _ in range(2):
+        move({"head_turn": REST["head_turn"] - HEAD_RIGHT * CELEBRATE_SHAKE_DEG}, HEAD_STEP_DEG)
+        move({"head_turn": REST["head_turn"] + HEAD_RIGHT * CELEBRATE_SHAKE_DEG}, HEAD_STEP_DEG)
+    move({"head_turn": REST["head_turn"]}, HEAD_STEP_DEG)
+    pause(0.3)
+    # 3. Arms down and head level again
+    move({"left_arm": REST["left_arm"], "right_arm": REST["right_arm"], "head_tilt": REST["head_tilt"]})
 
 
 GESTURES = {"rest": rest, "wave": wave, "nod": nod, "look_around": look_around, "celebrate": celebrate}
