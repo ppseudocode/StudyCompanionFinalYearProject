@@ -1,0 +1,12 @@
+# Python packages for the backend. Install with:  pip install -r requirements.txt
+
+# Web server and Claude
+fastapi
+uvicorn
+anthropic
+python-dotenv
+
+# Robot hardware (Raspberry Pi only; the backend still runs without them on a laptop)
+piper-tts                        # offline text-to-speech (speech.py)
+adafruit-circuitpython-servokit  # servos via the PCA9685 board (robot.py)
+luma.led_matrix                  # MAX7219 LED matrix face (tools/led_test.py)
