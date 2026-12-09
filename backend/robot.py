@@ -15,31 +15,39 @@ import time
 # ======================= CONFIG =======================
 I2C_ADDRESS = 0x40
 
-CHANNELS = {"left_arm": 0, "right_arm": 1, "head_turn": 2, "head_tilt": 3}
+# Left/right are the robot's own (as if you are the robot). Calibrated on the robot.
+CHANNELS = {"right_arm": 0, "left_arm": 1, "head_turn": 2, "head_tilt": 3}
 
-REST = {"left_arm": 90, "right_arm": 90, "head_turn": 90, "head_tilt": 90}
+REST = {
+    "right_arm": 40,    # arm hanging down
+    "left_arm": 150,    # arm hanging down
+    "head_turn": 120,   # looking straight ahead
+    "head_tilt": 75,    # head level
+}
 
 # Safety limits (min, max) in degrees. Every move is clamped to these.
 LIMITS = {
-    "left_arm":  (30, 150),
-    "right_arm": (30, 150),
-    "head_turn": (60, 120),
-    "head_tilt": (70, 95),
+    "right_arm": (40, 150),
+    "left_arm":  (40, 150),
+    "head_turn": (60, 180),
+    "head_tilt": (40, 90),
 }
 
 # Which way is which, as +1/-1 multipliers:
-#   left arm UP     = lower angle   -> -1
-#   right arm UP    = higher angle  -> +1
-#   head_turn       lower angle = robot's right, so "turn right" is -1
-#   head_tilt       lower angle = nod down, so "down" is -1
-LEFT_ARM_UP = -1
+#   right arm UP    = higher angle                    -> +1
+#   left arm UP     = lower angle                     -> -1
+#   head_turn       higher angle = robot's LEFT, so "turn right" is -1
+#   head_tilt       higher angle = looks DOWN         -> +1
 RIGHT_ARM_UP = +1
+LEFT_ARM_UP = -1
 HEAD_RIGHT = -1      # robot's own right
-HEAD_DOWN = -1
+HEAD_DOWN = +1
 
-ARM_RAISE_DEG = 60   # how far an arm goes up from rest
-TURN_DEG = 25        # how far the head turns left/right
-NOD_DEG = 15         # how far the head tilts down for a nod
+ARM_RAISE_DEG = 90   # how far an arm goes up from rest (right 40 -> 130, left 150 -> 60)
+WAVE_DOWN_DEG = 20   # wave swings from the raised position down this far...
+WAVE_UP_DEG = 10     # ...and up this far past it (right arm: 110 <-> 140)
+TURN_DEG = 25        # how far the head turns left/right (120 -> 145 / 95)
+NOD_DEG = 12         # how far the head tilts down for a nod (75 -> 87)
 
 STEP_DEG = 3         # smooth moves: this many degrees...
 STEP_DELAY = 0.015   # ...every this many seconds
@@ -119,8 +127,8 @@ def wave():
     up = REST["right_arm"] + RIGHT_ARM_UP * ARM_RAISE_DEG
     move({"right_arm": up})
     for _ in range(3):
-        move({"right_arm": up - RIGHT_ARM_UP * 25})   # swing a little way down...
-        move({"right_arm": up})                       # ...and back up
+        move({"right_arm": up - RIGHT_ARM_UP * WAVE_DOWN_DEG})   # swing a little way down...
+        move({"right_arm": up + RIGHT_ARM_UP * WAVE_UP_DEG})     # ...and a little past up
     move({"right_arm": REST["right_arm"]})
 
 
@@ -134,9 +142,9 @@ def nod():
 
 
 def look_around():
-    move({"head_turn": REST["head_turn"] + HEAD_RIGHT * TURN_DEG})
+    move({"head_turn": REST["head_turn"] - HEAD_RIGHT * TURN_DEG})   # robot's left first
     pause(0.4)
-    move({"head_turn": REST["head_turn"] - HEAD_RIGHT * TURN_DEG})
+    move({"head_turn": REST["head_turn"] + HEAD_RIGHT * TURN_DEG})   # then its right
     pause(0.4)
     move({"head_turn": REST["head_turn"]})
 
