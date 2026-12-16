@@ -14,6 +14,9 @@ Turn it off without touching code by putting this line in backend/.env:
 
 Preview the faces on the Pi (cycles through every expression), from the backend folder:
     python led_face.py
+
+Check each module's orientation (numbers 1-4 and a border; see MODULE_ORIENTATION):
+    python led_face.py test
 """
 import atexit
 import os
@@ -30,9 +33,16 @@ SPI_SPEED_HZ = 500_000 # slow SPI clock; faster was unreliable over the jumper w
 # which lights module 1, 2, 3, 4 in turn.
 MODULE_ORDER = ["bottom-left", "top-left", "top-right", "bottom-right"]
 
-# Extra turn for each module, same order as above: 0, 90, 180 or 270 degrees
-# anticlockwise. Leave at 0 unless one quarter of the face looks turned or upside down.
-MODULE_ROTATION = [0, 0, 0, 0]
+# How to correct each module if its quarter of the face looks wrong.
+# One of: "none", "flip-horizontal" (mirror left-right), "flip-vertical"
+# (mirror top-bottom), "rotate-180". Use `python led_face.py test` to check:
+# each module should show its number the right way round.
+MODULE_ORIENTATION = {
+    "top-left":     "none",
+    "top-right":    "none",
+    "bottom-left":  "flip-horizontal",
+    "bottom-right": "flip-horizontal",
+}
 
 CHECK_EVERY = 0.1      # seconds between checks of the current expression
 # ======================================================
@@ -135,14 +145,19 @@ def _to_chain_image(picture):
             if ch == "#":
                 face.putpixel((x, y), 1)
 
-    turns = {90: Image.Transpose.ROTATE_90, 180: Image.Transpose.ROTATE_180,
-             270: Image.Transpose.ROTATE_270}
+    fixes = {"flip-horizontal": Image.Transpose.FLIP_LEFT_RIGHT,
+             "flip-vertical": Image.Transpose.FLIP_TOP_BOTTOM,
+             "rotate-180": Image.Transpose.ROTATE_180}
     strip = Image.new("1", (8 * len(MODULE_ORDER), 8))
-    for i, (where, rotation) in enumerate(zip(MODULE_ORDER, MODULE_ROTATION)):
+    for i, where in enumerate(MODULE_ORDER):
         x, y = _QUADRANT[where]
         tile = face.crop((x, y, x + 8, y + 8))
-        if rotation:
-            tile = tile.transpose(turns[rotation])
+        orientation = MODULE_ORIENTATION.get(where, "none")
+        if orientation != "none":
+            if orientation not in fixes:
+                raise ValueError(f"MODULE_ORIENTATION for {where} is {orientation!r}; "
+                                 f"use one of: none, {', '.join(fixes)}")
+            tile = tile.transpose(fixes[orientation])
         strip.paste(tile, (8 * i, 0))   # module i = columns 8i..8i+7 of the strip
     return strip
 
@@ -226,7 +241,43 @@ def start(get_expression):
         print(f"WARNING: LED face could not start ({e}).")
 
 
+def _test_pattern():
+    """A border round the whole 16x16 square, plus the number 1 in the top-left module,
+    2 top-right, 3 bottom-left and 4 bottom-right. Each module should show its number
+    the right way round, with the border on its two outer edges."""
+    digits = {
+        1: [".#.", "##.", ".#.", ".#.", "###"],
+        2: ["##.", "..#", ".#.", "#..", "###"],
+        3: ["##.", "..#", ".#.", "..#", "##."],
+        4: ["#.#", "#.#", "###", "..#", "..#"],
+    }
+    grid = [["#" if x in (0, 15) or y in (0, 15) else "." for x in range(16)] for y in range(16)]
+    for number, (qx, qy) in zip(digits, [(0, 0), (8, 0), (0, 8), (8, 8)]):
+        for dy, row in enumerate(digits[number]):
+            for dx, ch in enumerate(row):
+                grid[qy + 2 + dy][qx + 3 + dx] = ch
+    return ["".join(row) for row in grid]
+
+
 if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["test"]:
+        # Orientation test: show the numbered pattern until Ctrl+C.
+        FACES["test"] = [(_test_pattern(), 1)]
+        start(lambda: "test")
+        if _device is None:
+            sys.exit("No LED matrix to test (see the message above).")
+        print("Showing test pattern: 1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right.")
+        print("Press Ctrl+C to stop.")
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            _clear()
+        sys.exit()
+
     # Preview: show every expression for 3 seconds each, then clear.
     order = list(FACES)
     began = time.monotonic()
