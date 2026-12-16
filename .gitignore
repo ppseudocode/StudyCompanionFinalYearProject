@@ -4,3 +4,4 @@ venv/
 node_modules/
 events.db
 backend/voices/
+*.csv
