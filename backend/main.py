@@ -14,6 +14,7 @@ import sqlite3, datetime, time
 load_dotenv()                 # reads your key from .env
 import speech   # the robot's voice (speech.py)
 import robot    # the robot's servos (robot.py)
+import led_face # the robot's LED matrix face (led_face.py)
 client = anthropic.Anthropic() # connects to Claude using that key
 app = FastAPI()
 speech.warm_up()  # load the voice in the background so the first reply isn't slow
@@ -136,6 +137,18 @@ def current_expression() -> str:
     if _face["until"] is not None and time.time() >= _face["until"]:
         _face.update(name="idle", until=None)
     return _face["name"]
+
+def led_expression() -> str:
+    """What the LED face shows: the same as the chest screen, which also shows a
+    talking mouth whenever the robot is speaking (unless it's asleep)."""
+    name = current_expression()
+    if name != "sleep" and speech.is_speaking():
+        return "talking"
+    return name
+
+# The LED face follows every change to the chest face: /face/expression, the
+# timed return to idle, and sleeping when the robot is switched off.
+led_face.start(led_expression)
 
 @app.get("/face")
 def face():
