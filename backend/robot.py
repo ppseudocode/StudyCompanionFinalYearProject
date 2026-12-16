@@ -5,7 +5,8 @@ Servo control for the robot (PCA9685 board at I2C 0x40, via adafruit-circuitpyth
 - Every move is clamped to the channel's safety limits and done in small steps, so
   the servos glide instead of snapping.
 - Gestures run in a background thread, one at a time. If one is already running,
-  a new request is ignored (the API never waits for a gesture).
+  a new request is ignored (the API never waits for a gesture). The exception is
+  "celebrate": it waits in the background (up to 5 s) for the current gesture to finish.
 - If the servo board isn't available (e.g. on the laptop), it prints a warning and
   everything still "runs" with the same timings, just without moving anything.
 """
@@ -195,10 +196,22 @@ def gesture(name: str) -> str:
         return "unknown"
     if not _enabled:
         return "disabled"
-    if not _lock.acquire(blocking=False):
-        return "busy"
+    if _lock.acquire(blocking=False):
+        queued = False
+    elif name == "celebrate":
+        queued = True        # don't skip celebrate: wait for the current gesture in the background
+    else:
+        return "busy"        # nod/wave/look_around are dropped so rapid repeats don't pile up
 
     def run():
+        if queued:
+            print("celebrate:queued")
+            deadline = time.monotonic() + 5.0
+            while not _lock.acquire(blocking=False):   # check every 0.1s, for at most 5s
+                if time.monotonic() >= deadline or not _enabled:
+                    print("celebrate: gave up waiting (still busy or robot disabled)")
+                    return
+                time.sleep(0.1)
         try:
             fn()
         except Exception as e:
@@ -206,7 +219,7 @@ def gesture(name: str) -> str:
         finally:
             _lock.release()
     threading.Thread(target=run, daemon=True).start()
-    return "started"
+    return "queued" if queued else "started"
 
 
 def is_busy() -> bool:

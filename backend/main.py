@@ -160,9 +160,10 @@ class GestureRequest(BaseModel):
 
 @app.post("/robot/gesture")
 def gesture(r: GestureRequest):
-    """Start a gesture. result is 'started', 'busy' (another gesture is running) or 'disabled'."""
+    """Start a gesture. result is 'started', 'queued' (celebrate waiting for the current gesture),
+    'busy' (another gesture is running) or 'disabled'."""
     result = robot.gesture(r.name)
-    return {"ok": result == "started", "result": result}
+    return {"ok": result in ("started", "queued"), "result": result}
 
 class EnabledRequest(BaseModel):
     enabled: bool
