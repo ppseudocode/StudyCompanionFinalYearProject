@@ -29,9 +29,9 @@ SLEEP_BRIGHTNESS = 4   # dimmer while asleep, like the chest screen
 SPI_SPEED_HZ = 500_000 # slow SPI clock; faster was unreliable over the jumper wires
 
 # Where each module in the chain physically sits, in chain order
-# (first = the module wired to the Pi). Found with tools/led_test.py,
-# which lights module 1, 2, 3, 4 in turn.
-MODULE_ORDER = ["bottom-left", "top-left", "top-right", "bottom-right"]
+# (first = the module wired to the Pi). Checked on the robot: the first and last
+# modules are bottom-right and bottom-left (the reverse of the note in tools/led_test.py).
+MODULE_ORDER = ["bottom-right", "top-left", "top-right", "bottom-left"]
 
 # How to correct each module if its quarter of the face looks wrong.
 # One of: "none", "flip-horizontal" (mirror left-right), "flip-vertical"
@@ -40,8 +40,8 @@ MODULE_ORDER = ["bottom-left", "top-left", "top-right", "bottom-right"]
 MODULE_ORIENTATION = {
     "top-left":     "none",
     "top-right":    "none",
-    "bottom-left":  "flip-horizontal",
-    "bottom-right": "flip-horizontal",
+    "bottom-left":  "none",
+    "bottom-right": "none",
 }
 
 CHECK_EVERY = 0.1      # seconds between checks of the current expression
