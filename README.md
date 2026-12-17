@@ -162,3 +162,5 @@ curl -X POST http://studybot.local:8000/robot/gesture -H "Content-Type: applicat
 - Speech: Piper TTS (`en_GB-alba-medium`)
 - Robot body: adapted from an open-source Thingiverse model (see the report's References)
 - UI: React, Tailwind CSS, shadcn/ui, initial layout from Figma Make
+
+<img width="3024" height="4032" alt="IMG_1687" src="https://github.com/user-attachments/assets/fa46361a-03ad-4d1f-a346-c94d116023b3" />
